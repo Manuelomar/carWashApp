@@ -1,0 +1,476 @@
+"use client"
+
+import { create } from "zustand"
+import { api } from "./api"
+import type {
+  Customer,
+  Vehicle,
+  Service,
+  Extra,
+  Package,
+  Employee,
+  Order,
+  Payment,
+  InventoryItem,
+  InventoryMovement,
+  OrderStatus,
+} from "./types"
+
+// Customer Users (for portal login)
+export interface CustomerUser {
+  id: string
+  customerId: string
+  email: string
+  password: string // In real app, this would be hashed
+}
+
+// Ticket for customer turns
+export interface Ticket {
+  id: string
+  ticketNumber: string
+  customerId: string
+  customerName: string
+  vehicleId: string
+  vehiclePlate: string
+  vehicleDescription: string
+  serviceIds: string[]
+  extraIds: string[]
+  status: "Queued" | "Pending" | "Washing" | "Finished" | "Paid"
+  position: number // Position in queue
+  estimatedTime?: number // minutes
+  createdAt: string
+  orderId?: string // Once converted to order
+}
+
+interface AppState {
+  // Data
+  customers: Customer[]
+  vehicles: Vehicle[]
+  services: Service[]
+  extras: Extra[]
+  packages: Package[]
+  employees: Employee[]
+  orders: Order[]
+  payments: Payment[]
+  inventoryItems: InventoryItem[]
+  inventoryMovements: InventoryMovement[]
+  customerUsers: CustomerUser[]
+  tickets: Ticket[]
+
+  // Ticket counter for generating ticket numbers
+  ticketCounter: number
+
+  // Initialization
+  initializeStore: () => Promise<void>
+
+  // Actions - Customers
+  addCustomer: (customer: Omit<Customer, "id" | "createdAt">) => Promise<Customer>
+  updateCustomer: (id: string, data: Partial<Customer>) => Promise<void>
+  deleteCustomer: (id: string) => Promise<void>
+
+  // Actions - Vehicles
+  addVehicle: (vehicle: Omit<Vehicle, "id">) => Promise<Vehicle>
+  updateVehicle: (id: string, data: Partial<Vehicle>) => Promise<void>
+  deleteVehicle: (id: string) => Promise<void>
+
+  // Actions - Services
+  addService: (service: Omit<Service, "id">) => Promise<Service>
+  updateService: (id: string, data: Partial<Service>) => Promise<void>
+  deleteService: (id: string) => Promise<void>
+
+  // Actions - Extras
+  addExtra: (extra: Omit<Extra, "id">) => Promise<Extra>
+  updateExtra: (id: string, data: Partial<Extra>) => Promise<void>
+  deleteExtra: (id: string) => Promise<void>
+
+  // Actions - Packages (Local for now)
+  addPackage: (pkg: Omit<Package, "id">) => Package
+  updatePackage: (id: string, data: Partial<Package>) => void
+  deletePackage: (id: string) => void
+
+  // Actions - Employees
+  addEmployee: (employee: Omit<Employee, "id">) => Promise<Employee>
+  updateEmployee: (id: string, data: Partial<Employee>) => Promise<void>
+  deleteEmployee: (id: string) => Promise<void>
+
+  // Actions - Orders
+  addOrder: (order: Omit<Order, "id" | "orderCode" | "createdAt">) => Promise<Order>
+  updateOrder: (id: string, data: Partial<Order>) => Promise<void>
+  updateOrderStatus: (id: string, status: OrderStatus) => Promise<void>
+  deleteOrder: (id: string) => Promise<void>
+
+  // Actions - Payments (Local for now)
+  addPayment: (payment: Omit<Payment, "id" | "paidAt">) => Payment
+
+  // Actions - Inventory
+  addInventoryItem: (item: Omit<InventoryItem, "id">) => Promise<InventoryItem>
+  updateInventoryItem: (id: string, data: Partial<InventoryItem>) => Promise<void>
+  deleteInventoryItem: (id: string) => Promise<void>
+  addInventoryMovement: (movement: Omit<InventoryMovement, "id" | "date">) => InventoryMovement
+
+  // Actions - Customer Users
+  addCustomerUser: (user: Omit<CustomerUser, "id">) => CustomerUser
+  getCustomerByEmail: (email: string) => CustomerUser | undefined
+  
+  // Actions - Tickets
+  createTicket: (ticket: Omit<Ticket, "id" | "ticketNumber" | "position" | "status" | "createdAt">) => Ticket
+  updateTicketStatus: (id: string, status: Ticket["status"]) => void
+  convertTicketToOrder: (ticketId: string, employeeId?: string) => Promise<Order | null>
+  getCustomerTickets: (customerId: string) => Ticket[]
+  getQueuedTickets: () => Ticket[]
+}
+
+// Generate unique IDs
+const generateId = () => Math.random().toString(36).substring(2, 9)
+
+export const useStore = create<AppState>((set, get) => ({
+  // Initial empty data
+  customers: [],
+  vehicles: [],
+  services: [],
+  extras: [],
+  packages: [],
+  employees: [],
+  orders: [],
+  payments: [],
+  inventoryItems: [],
+  inventoryMovements: [],
+  customerUsers: [],
+  tickets: [],
+  ticketCounter: 1,
+
+  // Initialization
+  initializeStore: async () => {
+    try {
+      const [
+        customers,
+        vehicles,
+        services,
+        extras,
+        employees,
+        orders,
+        inventoryItems
+      ] = await Promise.all([
+        api.get<Customer[]>("/customers").catch(() => []),
+        api.get<Vehicle[]>("/vehicles").catch(() => []),
+        api.get<Service[]>("/services").catch(() => []),
+        api.get<Extra[]>("/extras").catch(() => []),
+        api.get<Employee[]>("/employees").catch(() => []),
+        api.get<Order[]>("/orders").catch(() => []),
+        api.get<InventoryItem[]>("/inventory").catch(() => [])
+      ])
+
+      set({
+        customers,
+        vehicles,
+        services,
+        extras,
+        employees,
+        orders,
+        inventoryItems
+      })
+    } catch (error) {
+      console.error("Failed to initialize store", error)
+    }
+  },
+
+  // Customer actions
+  addCustomer: async (data) => {
+    const customer = await api.post<Customer>("/customers", data);
+    set((state) => ({ customers: [...state.customers, customer] }))
+    return customer
+  },
+  updateCustomer: async (id, data) => {
+    const updated = await api.patch<Customer>(`/customers/${id}`, data);
+    set((state) => ({
+      customers: state.customers.map((c) =>
+        c.id === id ? { ...c, ...updated } : c
+      ),
+    }))
+  },
+  deleteCustomer: async (id) => {
+    await api.delete(`/customers/${id}`);
+    set((state) => ({
+      customers: state.customers.filter((c) => c.id !== id),
+    }))
+  },
+
+  // Vehicle actions
+  addVehicle: async (data) => {
+    const vehicle = await api.post<Vehicle>("/vehicles", data);
+    set((state) => ({ vehicles: [...state.vehicles, vehicle] }))
+    return vehicle
+  },
+  updateVehicle: async (id, data) => {
+    const updated = await api.patch<Vehicle>(`/vehicles/${id}`, data);
+    set((state) => ({
+      vehicles: state.vehicles.map((v) =>
+        v.id === id ? { ...v, ...updated } : v
+      ),
+    }))
+  },
+  deleteVehicle: async (id) => {
+    await api.delete(`/vehicles/${id}`);
+    set((state) => ({
+      vehicles: state.vehicles.filter((v) => v.id !== id),
+    }))
+  },
+
+  // Service actions
+  addService: async (data) => {
+    const service = await api.post<Service>("/services", data);
+    set((state) => ({ services: [...state.services, service] }))
+    return service
+  },
+  updateService: async (id, data) => {
+    const updated = await api.patch<Service>(`/services/${id}`, data);
+    set((state) => ({
+      services: state.services.map((s) =>
+        s.id === id ? { ...s, ...updated } : s
+      ),
+    }))
+  },
+  deleteService: async (id) => {
+    await api.delete(`/services/${id}`);
+    set((state) => ({
+      services: state.services.filter((s) => s.id !== id),
+    }))
+  },
+
+  // Extra actions
+  addExtra: async (data) => {
+    const extra = await api.post<Extra>("/extras", data);
+    set((state) => ({ extras: [...state.extras, extra] }))
+    return extra
+  },
+  updateExtra: async (id, data) => {
+    const updated = await api.patch<Extra>(`/extras/${id}`, data);
+    set((state) => ({
+      extras: state.extras.map((e) =>
+        e.id === id ? { ...e, ...updated } : e
+      ),
+    }))
+  },
+  deleteExtra: async (id) => {
+    await api.delete(`/extras/${id}`);
+    set((state) => ({
+      extras: state.extras.filter((e) => e.id !== id),
+    }))
+  },
+
+  // Package actions (Local)
+  addPackage: (data) => {
+    const pkg: Package = { ...data, id: generateId() }
+    set((state) => ({ packages: [...state.packages, pkg] }))
+    return pkg
+  },
+  updatePackage: (id, data) => {
+    set((state) => ({
+      packages: state.packages.map((p) =>
+        p.id === id ? { ...p, ...data } : p
+      ),
+    }))
+  },
+  deletePackage: (id) => {
+    set((state) => ({
+      packages: state.packages.filter((p) => p.id !== id),
+    }))
+  },
+
+  // Employee actions
+  addEmployee: async (data) => {
+    const employee = await api.post<Employee>("/employees", data);
+    set((state) => ({ employees: [...state.employees, employee] }))
+    return employee
+  },
+  updateEmployee: async (id, data) => {
+    const updated = await api.patch<Employee>(`/employees/${id}`, data);
+    set((state) => ({
+      employees: state.employees.map((e) =>
+        e.id === id ? { ...e, ...updated } : e
+      ),
+    }))
+  },
+  deleteEmployee: async (id) => {
+    await api.delete(`/employees/${id}`);
+    set((state) => ({
+      employees: state.employees.filter((e) => e.id !== id),
+    }))
+  },
+
+  // Order actions
+  addOrder: async (data) => {
+    const order = await api.post<Order>("/orders", data);
+    set((state) => ({ orders: [...state.orders, order] }))
+    return order
+  },
+  updateOrder: async (id, data) => {
+    const updated = await api.patch<Order>(`/orders/${id}`, data);
+    set((state) => ({
+      orders: state.orders.map((o) =>
+        o.id === id ? { ...o, ...updated } : o
+      ),
+    }))
+  },
+  updateOrderStatus: async (id, status) => {
+    const updated = await api.patch<Order>(`/orders/${id}`, { status });
+    set((state) => ({
+      orders: state.orders.map((o) =>
+        o.id === id ? { ...o, ...updated } : o
+      ),
+    }))
+  },
+  deleteOrder: async (id) => {
+    await api.delete(`/orders/${id}`);
+    set((state) => ({
+      orders: state.orders.filter((o) => o.id !== id),
+    }))
+  },
+
+  // Payment actions (Local for now)
+  addPayment: (data) => {
+    const payment: Payment = {
+      ...data,
+      id: generateId(),
+      paidAt: new Date().toISOString(),
+    }
+    set((state) => ({ payments: [...state.payments, payment] }))
+    return payment
+  },
+
+  // Inventory actions
+  addInventoryItem: async (data) => {
+    const item = await api.post<InventoryItem>("/inventory", data);
+    set((state) => ({ inventoryItems: [...state.inventoryItems, item] }))
+    return item
+  },
+  updateInventoryItem: async (id, data) => {
+    const updated = await api.patch<InventoryItem>(`/inventory/${id}`, data);
+    set((state) => ({
+      inventoryItems: state.inventoryItems.map((i) =>
+        i.id === id ? { ...i, ...updated } : i
+      ),
+    }))
+  },
+  deleteInventoryItem: async (id) => {
+    await api.delete(`/inventory/${id}`);
+    set((state) => ({
+      inventoryItems: state.inventoryItems.filter((i) => i.id !== id),
+    }))
+  },
+  addInventoryMovement: (data) => {
+    const movement: InventoryMovement = {
+      ...data,
+      id: generateId(),
+      date: new Date().toISOString(),
+    }
+    // Update stock locally for now
+    const item = get().inventoryItems.find((i) => i.id === data.itemId)
+    if (item) {
+      const newStock = data.type === "In" 
+        ? item.stock + data.quantity 
+        : item.stock - data.quantity
+      // In a real scenario, this movement should just be an API call which triggers backend logic
+      // But we'll fire the API for local state sync just in case
+      get().updateInventoryItem(data.itemId, { stock: Math.max(0, newStock) })
+    }
+    set((state) => ({ inventoryMovements: [...state.inventoryMovements, movement] }))
+    return movement
+  },
+
+  // Customer User actions (Local)
+  addCustomerUser: (data) => {
+    const user: CustomerUser = { ...data, id: generateId() }
+    set((state) => ({ customerUsers: [...state.customerUsers, user] }))
+    return user
+  },
+  getCustomerByEmail: (email) => {
+    return get().customerUsers.find((u) => u.email.toLowerCase() === email.toLowerCase())
+  },
+
+  // Ticket actions (Local mostly, converting to order will call API)
+  createTicket: (data) => {
+    const state = get()
+    const ticketNumber = `T-${String(state.ticketCounter).padStart(3, "0")}`
+    const queuedTickets = state.tickets.filter((t) => t.status === "Queued" || t.status === "Pending")
+    const position = queuedTickets.length + 1
+    
+    const ticket: Ticket = {
+      ...data,
+      id: generateId(),
+      ticketNumber,
+      position,
+      status: "Queued",
+      createdAt: new Date().toISOString(),
+    }
+    
+    set((state) => ({ 
+      tickets: [...state.tickets, ticket],
+      ticketCounter: state.ticketCounter + 1 
+    }))
+    return ticket
+  },
+  updateTicketStatus: (id, status) => {
+    set((state) => ({
+      tickets: state.tickets.map((t) =>
+        t.id === id ? { ...t, status } : t
+      ),
+    }))
+  },
+  convertTicketToOrder: async (ticketId, employeeId) => {
+    const state = get()
+    const ticket = state.tickets.find((t) => t.id === ticketId)
+    if (!ticket) return null
+
+    const services = ticket.serviceIds.map((sid) => {
+      const service = state.services.find((s) => s.id === sid)
+      return {
+        serviceId: sid,
+        serviceName: service?.name || "",
+        price: service?.basePrice || 0,
+      }
+    })
+
+    const extras = ticket.extraIds.map((eid) => {
+      const extra = state.extras.find((e) => e.id === eid)
+      return {
+        extraId: eid,
+        extraName: extra?.name || "",
+        price: extra?.price || 0,
+      }
+    })
+
+    const subtotal = services.reduce((sum, s) => sum + s.price, 0) + extras.reduce((sum, e) => sum + e.price, 0)
+    const employee = employeeId ? state.employees.find((e) => e.id === employeeId) : undefined
+
+    const order = await get().addOrder({
+      customerId: ticket.customerId,
+      customerName: ticket.customerName,
+      vehicleId: ticket.vehicleId,
+      vehiclePlate: ticket.vehiclePlate,
+      vehicleDescription: ticket.vehicleDescription,
+      services,
+      extras,
+      assignedToEmployeeId: employeeId,
+      assignedToEmployeeName: employee?.fullName,
+      status: "Pending",
+      subtotal,
+      total: subtotal,
+    })
+
+    // Update ticket with order ID and status
+    set((state) => ({
+      tickets: state.tickets.map((t) =>
+        t.id === ticketId ? { ...t, status: "Pending" as const, orderId: order.id } : t
+      ),
+    }))
+
+    return order
+  },
+  getCustomerTickets: (customerId) => {
+    return get().tickets.filter((t) => t.customerId === customerId)
+  },
+  getQueuedTickets: () => {
+    return get().tickets.filter((t) => t.status === "Queued" || t.status === "Pending").sort((a, b) => a.position - b.position)
+  },
+}))
