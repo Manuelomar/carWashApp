@@ -14,40 +14,64 @@ import {
 import { TopBar } from "@/components/top-bar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { dashboardMetrics, orders, employees, payments } from "@/lib/mock-data"
+import { useStore } from "@/lib/store"
 import { formatMoney } from "@/lib/format"
+import { useMemo } from "react"
 
 const COLORS = ["#dc2626", "#ef4444", "#f87171", "#fca5a5", "#fee2e2"]
 
 export default function ReportsPage() {
+  const { orders, employees, payments, services } = useStore()
+
   // Service report data
-  const serviceData = dashboardMetrics.topServices.map((s) => ({
-    name: s.name,
-    count: s.count,
-  }))
+  const serviceData = useMemo(() => {
+    const counts: Record<string, number> = {}
+    orders.forEach(order => {
+      order.services.forEach(s => {
+        counts[s.serviceName] = (counts[s.serviceName] || 0) + 1
+      })
+    })
+    return Object.entries(counts).map(([name, count]) => ({ name, count }))
+  }, [orders])
 
   // Employee productivity
-  const employeeData = employees
-    .filter((e) => e.role === "Washer")
-    .map((emp) => ({
-      name: emp.fullName.split(" ")[0],
-      ordenes: orders.filter((o) => o.assignedToEmployeeId === emp.id).length,
-    }))
+  const employeeData = useMemo(() => {
+    return employees
+      .filter((e) => e.role === "Washer")
+      .map((emp) => ({
+        name: emp.fullName.split(" ")[0],
+        ordenes: orders.filter((o) => o.assignedToEmployeeId === emp.id).length,
+      }))
+  }, [employees, orders])
 
   // Payment method breakdown
-  const paymentMethodData = [
+  const paymentMethodData = useMemo(() => [
     { name: "Efectivo", value: payments.filter((p) => p.method === "Cash").reduce((acc, p) => acc + p.amount, 0) },
     { name: "Tarjeta", value: payments.filter((p) => p.method === "Card").reduce((acc, p) => acc + p.amount, 0) },
     { name: "Transferencia", value: payments.filter((p) => p.method === "Transfer").reduce((acc, p) => acc + p.amount, 0) },
-  ].filter((d) => d.value > 0)
+  ].filter((d) => d.value > 0), [payments])
 
   // Revenue by status
-  const statusData = [
+  const statusData = useMemo(() => [
     { name: "Pagado", value: orders.filter((o) => o.status === "Paid").reduce((acc, o) => acc + o.total, 0) },
     { name: "Pendiente", value: orders.filter((o) => o.status === "Pending").reduce((acc, o) => acc + o.total, 0) },
     { name: "Lavando", value: orders.filter((o) => o.status === "Washing").reduce((acc, o) => acc + o.total, 0) },
     { name: "Terminado", value: orders.filter((o) => o.status === "Finished").reduce((acc, o) => acc + o.total, 0) },
-  ]
+  ], [orders])
+
+  // Weekly Revenue (Calculated from orders in the last 7 days)
+  const weeklyRevenue = useMemo(() => {
+    const days = ["Dom", "Lun", "Mar", "Mie", "Jue", "Vie", "Sab"]
+    const data = days.map(day => ({ day, amount: 0 }))
+    
+    orders.forEach(order => {
+      const date = new Date(order.createdAt)
+      const dayIndex = date.getDay()
+      data[dayIndex].amount += order.total
+    })
+    
+    return data
+  }, [orders])
 
   return (
     <>
@@ -82,7 +106,7 @@ export default function ReportsPage() {
                   <CardContent>
                     <div className="h-[300px]">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={dashboardMetrics.weeklyRevenue}>
+                        <BarChart data={weeklyRevenue}>
                           <XAxis dataKey="day" stroke="#a0a0a0" fontSize={12} tickLine={false} axisLine={false} />
                           <YAxis stroke="#a0a0a0" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v: number) => `${(v / 1000).toFixed(0)}k`} />
                           <Tooltip

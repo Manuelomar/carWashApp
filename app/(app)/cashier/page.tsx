@@ -14,10 +14,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { orders, payments } from "@/lib/mock-data"
+import { useStore } from "@/lib/store"
 import { formatMoney, formatTime, formatDateTime } from "@/lib/format"
 
 export default function CashierPage() {
+  const { orders, payments } = useStore()
   const pendingPayment = orders.filter((o) => o.status === "Finished")
   const todayPayments = payments
 

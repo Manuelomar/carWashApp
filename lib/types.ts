@@ -131,7 +131,6 @@ export interface InventoryMovement {
   date: string
 }
 
-// Dashboard metrics
 export interface DashboardMetrics {
   ordersToday: number
   revenueToday: number
@@ -140,4 +139,39 @@ export interface DashboardMetrics {
   topServices: { name: string; count: number }[]
   recentOrders: Order[]
   weeklyRevenue: { day: string; amount: number }[]
+}
+
+export interface Ticket {
+  id: string
+  ticketNumber: string
+  customerId: string
+  customerName?: string
+  vehicleId: string
+  vehiclePlate: string
+  vehicleDescription: string
+  serviceIds: string[]
+  extraIds: string[]
+  status: "Queued" | "Pending" | "In Progress" | "Completed" | "Cancelled"
+  position: number
+  createdAt: string
+  orderId?: string
+}
+
+export interface CashRegisterSession {
+  id: string
+  employeeId?: string
+  employeeName?: string
+  openingBalance: number
+  closingBalance?: number
+  status: "open" | "closed"
+  notes?: string
+  openedAt: string
+  closedAt?: string
+}
+
+export interface DailyReport {
+  date: string
+  totalSales: number
+  orderCount: number
+  orders: any[]
 }

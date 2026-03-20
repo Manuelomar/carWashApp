@@ -14,6 +14,9 @@ import type {
   InventoryItem,
   InventoryMovement,
   OrderStatus,
+  Ticket,
+  CashRegisterSession,
+  DailyReport,
 } from "./types"
 
 // Customer Users (for portal login)
@@ -22,24 +25,6 @@ export interface CustomerUser {
   customerId: string
   email: string
   password: string // In real app, this would be hashed
-}
-
-// Ticket for customer turns
-export interface Ticket {
-  id: string
-  ticketNumber: string
-  customerId: string
-  customerName: string
-  vehicleId: string
-  vehiclePlate: string
-  vehicleDescription: string
-  serviceIds: string[]
-  extraIds: string[]
-  status: "Queued" | "Pending" | "Washing" | "Finished" | "Paid"
-  position: number // Position in queue
-  estimatedTime?: number // minutes
-  createdAt: string
-  orderId?: string // Once converted to order
 }
 
 interface AppState {
@@ -56,8 +41,10 @@ interface AppState {
   inventoryMovements: InventoryMovement[]
   customerUsers: CustomerUser[]
   tickets: Ticket[]
+  cashRegisterSessions: CashRegisterSession[]
+  dailyReport: DailyReport | null
 
-  // Ticket counter for generating ticket numbers
+  // Ticket counter for generating ticket numbers (fallback for local use)
   ticketCounter: number
 
   // Initialization
@@ -113,11 +100,20 @@ interface AppState {
   getCustomerByEmail: (email: string) => CustomerUser | undefined
   
   // Actions - Tickets
-  createTicket: (ticket: Omit<Ticket, "id" | "ticketNumber" | "position" | "status" | "createdAt">) => Ticket
-  updateTicketStatus: (id: string, status: Ticket["status"]) => void
+  fetchTickets: () => Promise<void>
+  createTicket: (ticket: Omit<Ticket, "id" | "ticketNumber" | "position" | "status" | "createdAt">) => Promise<Ticket>
+  updateTicketStatus: (id: string, status: Ticket["status"]) => Promise<void>
   convertTicketToOrder: (ticketId: string, employeeId?: string) => Promise<Order | null>
   getCustomerTickets: (customerId: string) => Ticket[]
   getQueuedTickets: () => Ticket[]
+
+  // Actions - Cash Register
+  fetchCashRegisterSessions: () => Promise<void>
+  openCashRegister: (data: any) => Promise<CashRegisterSession>
+  closeCashRegister: (id: string, data: any) => Promise<void>
+
+  // Actions - Reports
+  fetchDailyReport: () => Promise<void>
 }
 
 // Generate unique IDs
@@ -137,6 +133,8 @@ export const useStore = create<AppState>((set, get) => ({
   inventoryMovements: [],
   customerUsers: [],
   tickets: [],
+  cashRegisterSessions: [],
+  dailyReport: null,
   ticketCounter: 1,
 
   // Initialization
@@ -149,7 +147,9 @@ export const useStore = create<AppState>((set, get) => ({
         extras,
         employees,
         orders,
-        inventoryItems
+        inventoryItems,
+        tickets,
+        cashSessions
       ] = await Promise.all([
         api.get<Customer[]>("/customers").catch(() => []),
         api.get<Vehicle[]>("/vehicles").catch(() => []),
@@ -157,7 +157,9 @@ export const useStore = create<AppState>((set, get) => ({
         api.get<Extra[]>("/extras").catch(() => []),
         api.get<Employee[]>("/employees").catch(() => []),
         api.get<Order[]>("/orders").catch(() => []),
-        api.get<InventoryItem[]>("/inventory").catch(() => [])
+        api.get<InventoryItem[]>("/inventory").catch(() => []),
+        api.get<Ticket[]>("/tickets").catch(() => []),
+        api.get<CashRegisterSession[]>("/cash-register").catch(() => [])
       ])
 
       set({
@@ -167,7 +169,9 @@ export const useStore = create<AppState>((set, get) => ({
         extras,
         employees,
         orders,
-        inventoryItems
+        inventoryItems,
+        tickets,
+        cashRegisterSessions: cashSessions
       })
     } catch (error) {
       console.error("Failed to initialize store", error)
@@ -388,32 +392,21 @@ export const useStore = create<AppState>((set, get) => ({
     return get().customerUsers.find((u) => u.email.toLowerCase() === email.toLowerCase())
   },
 
-  // Ticket actions (Local mostly, converting to order will call API)
-  createTicket: (data) => {
-    const state = get()
-    const ticketNumber = `T-${String(state.ticketCounter).padStart(3, "0")}`
-    const queuedTickets = state.tickets.filter((t) => t.status === "Queued" || t.status === "Pending")
-    const position = queuedTickets.length + 1
-    
-    const ticket: Ticket = {
-      ...data,
-      id: generateId(),
-      ticketNumber,
-      position,
-      status: "Queued",
-      createdAt: new Date().toISOString(),
-    }
-    
-    set((state) => ({ 
-      tickets: [...state.tickets, ticket],
-      ticketCounter: state.ticketCounter + 1 
-    }))
+  // Ticket actions
+  fetchTickets: async () => {
+    const tickets = await api.get<Ticket[]>("/tickets")
+    set({ tickets })
+  },
+  createTicket: async (data) => {
+    const ticket = await api.post<Ticket>("/tickets", data)
+    set((state) => ({ tickets: [...state.tickets, ticket] }))
     return ticket
   },
-  updateTicketStatus: (id, status) => {
+  updateTicketStatus: async (id, status) => {
+    const updated = await api.patch<Ticket>(`/tickets/${id}`, { status })
     set((state) => ({
       tickets: state.tickets.map((t) =>
-        t.id === id ? { ...t, status } : t
+        t.id === id ? { ...t, ...updated } : t
       ),
     }))
   },
@@ -422,48 +415,24 @@ export const useStore = create<AppState>((set, get) => ({
     const ticket = state.tickets.find((t) => t.id === ticketId)
     if (!ticket) return null
 
-    const services = ticket.serviceIds.map((sid) => {
-      const service = state.services.find((s) => s.id === sid)
-      return {
-        serviceId: sid,
-        serviceName: service?.name || "",
-        price: service?.basePrice || 0,
-      }
-    })
-
-    const extras = ticket.extraIds.map((eid) => {
-      const extra = state.extras.find((e) => e.id === eid)
-      return {
-        extraId: eid,
-        extraName: extra?.name || "",
-        price: extra?.price || 0,
-      }
-    })
-
-    const subtotal = services.reduce((sum, s) => sum + s.price, 0) + extras.reduce((sum, e) => sum + e.price, 0)
+    const serviceId = ticket.serviceIds[0] // Simple mapping for now
     const employee = employeeId ? state.employees.find((e) => e.id === employeeId) : undefined
 
     const order = await get().addOrder({
       customerId: ticket.customerId,
-      customerName: ticket.customerName,
       vehicleId: ticket.vehicleId,
       vehiclePlate: ticket.vehiclePlate,
       vehicleDescription: ticket.vehicleDescription,
-      services,
-      extras,
+      services: [{ serviceId, serviceName: "", price: 0 }],
+      extras: ticket.extraIds.map(eid => ({ extraId: eid, extraName: "", price: 0 })),
       assignedToEmployeeId: employeeId,
-      assignedToEmployeeName: employee?.fullName,
-      status: "Pending",
-      subtotal,
-      total: subtotal,
+      status: "Pending" as any,
+      subtotal: 0,
+      total: 0,
     })
 
     // Update ticket with order ID and status
-    set((state) => ({
-      tickets: state.tickets.map((t) =>
-        t.id === ticketId ? { ...t, status: "Pending" as const, orderId: order.id } : t
-      ),
-    }))
+    await get().updateTicketStatus(ticketId, "Pending")
 
     return order
   },
@@ -472,5 +441,30 @@ export const useStore = create<AppState>((set, get) => ({
   },
   getQueuedTickets: () => {
     return get().tickets.filter((t) => t.status === "Queued" || t.status === "Pending").sort((a, b) => a.position - b.position)
+  },
+
+  // Cash Register actions
+  fetchCashRegisterSessions: async () => {
+    const sessions = await api.get<CashRegisterSession[]>("/cash-register")
+    set({ cashRegisterSessions: sessions })
+  },
+  openCashRegister: async (data) => {
+    const session = await api.post<CashRegisterSession>("/cash-register", data)
+    set((state) => ({ cashRegisterSessions: [...state.cashRegisterSessions, session] }))
+    return session
+  },
+  closeCashRegister: async (id, data) => {
+    const updated = await api.patch<CashRegisterSession>(`/cash-register/${id}`, { ...data, status: "closed", closedAt: new Date().toISOString() })
+    set((state) => ({
+      cashRegisterSessions: state.cashRegisterSessions.map((s) =>
+        s.id === id ? { ...s, ...updated } : s
+      ),
+    }))
+  },
+
+  // Report actions
+  fetchDailyReport: async () => {
+    const report = await api.get<DailyReport>("/reports/daily")
+    set({ dailyReport: report })
   },
 }))
