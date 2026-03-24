@@ -42,6 +42,8 @@ export default function PackagesPage() {
   const [selectedServices, setSelectedServices] = useState<string[]>([])
   const [selectedExtras, setSelectedExtras] = useState<string[]>([])
   const [active, setActive] = useState(true)
+  const [isDirty, setIsDirty] = useState(false)
+  const isFormValid = !!name.trim() && !!price.toString().trim() && selectedServices.length > 0
 
   const resetForm = () => {
     setName("")
@@ -49,6 +51,7 @@ export default function PackagesPage() {
     setSelectedServices([])
     setSelectedExtras([])
     setActive(true)
+    setIsDirty(false)
   }
 
   const openEditDialog = (pkg: Package) => {
@@ -60,29 +63,33 @@ export default function PackagesPage() {
     setActive(pkg.active)
   }
 
-  const handleSave = () => {
-    if (!name || !price || selectedServices.length === 0) return
+  const handleSave = async () => {
+    if (!isFormValid) return
 
-    if (editingPackage) {
-      updatePackage(editingPackage.id, {
-        name,
-        price: parseFloat(price),
-        serviceIds: selectedServices,
-        extraIds: selectedExtras,
-        active,
-      })
-      setEditingPackage(null)
-    } else {
-      addPackage({
-        name,
-        price: parseFloat(price),
-        serviceIds: selectedServices,
-        extraIds: selectedExtras,
-        active,
-      })
-      setIsAddOpen(false)
+    try {
+      if (editingPackage) {
+        await updatePackage(editingPackage.id, {
+          name,
+          price: parseFloat(price),
+          serviceIds: selectedServices,
+          extraIds: selectedExtras,
+          active,
+        })
+        setEditingPackage(null)
+      } else {
+        await addPackage({
+          name,
+          price: parseFloat(price),
+          serviceIds: selectedServices,
+          extraIds: selectedExtras,
+          active,
+        })
+        setIsAddOpen(false)
+      }
+      resetForm()
+    } catch (error) {
+      // Error handled by sweetalert
     }
-    resetForm()
   }
 
   const handleDelete = (id: string) => {
@@ -94,6 +101,7 @@ export default function PackagesPage() {
   }
 
   const toggleService = (serviceId: string) => {
+    setIsDirty(true)
     setSelectedServices((prev) =>
       prev.includes(serviceId)
         ? prev.filter((id) => id !== serviceId)
@@ -115,30 +123,38 @@ export default function PackagesPage() {
   const getExtraNames = (ids: string[]) =>
     ids.map((id) => extras.find((e) => e.id === id)?.name).filter(Boolean)
 
-  const PackageForm = () => (
-    <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto">
+  const renderPackageForm = () => (
+    <form noValidate className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Nombre</Label>
         <Input
-          className="bg-muted text-foreground"
+          className={`bg-muted text-foreground ${!name.trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
           placeholder="Nombre del paquete"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value)
+            setIsDirty(true)
+          }}
         />
+        {!name.trim() && isDirty && <span className="text-xs text-destructive">El nombre es requerido</span>}
       </div>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Precio (RD$)</Label>
         <Input
-          className="bg-muted text-foreground"
+          className={`bg-muted text-foreground ${!price.toString().trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
           type="number"
           placeholder="0.00"
           value={price}
-          onChange={(e) => setPrice(e.target.value)}
+          onChange={(e) => {
+            setPrice(e.target.value)
+            setIsDirty(true)
+          }}
         />
+        {!price.toString().trim() && isDirty && <span className="text-xs text-destructive">El precio es requerido</span>}
       </div>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Servicios Incluidos</Label>
-        <div className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-muted p-3">
+        <div className={`grid grid-cols-1 gap-2 rounded-lg border ${selectedServices.length === 0 && isDirty ? "border-destructive" : "border-border"} bg-muted p-3`}>
           {services.filter((s) => s.active).map((service) => (
             <label key={service.id} className="flex items-center gap-2 text-sm text-foreground">
               <Checkbox
@@ -169,13 +185,13 @@ export default function PackagesPage() {
         <Switch checked={active} onCheckedChange={setActive} />
       </div>
       <Button
+        type="submit"
         className="bg-primary text-primary-foreground hover:bg-primary/90"
-        onClick={handleSave}
-        disabled={!name || !price || selectedServices.length === 0}
+        disabled={!isFormValid}
       >
         {editingPackage ? "Guardar Cambios" : "Guardar"}
       </Button>
-    </div>
+    </form>
   )
 
   return (
@@ -199,7 +215,7 @@ export default function PackagesPage() {
                 <DialogHeader>
                   <DialogTitle className="text-foreground">Nuevo Paquete</DialogTitle>
                 </DialogHeader>
-                <PackageForm />
+                <div className="py-4">{renderPackageForm()}</div>
               </DialogContent>
             </Dialog>
           </div>
@@ -261,7 +277,7 @@ export default function PackagesPage() {
                           <DialogHeader>
                             <DialogTitle className="text-foreground">Editar Paquete</DialogTitle>
                           </DialogHeader>
-                          <PackageForm />
+                          <div className="py-4">{renderPackageForm()}</div>
                         </DialogContent>
                       </Dialog>
                       <AlertDialog>

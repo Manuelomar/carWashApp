@@ -14,7 +14,10 @@ import {
   BarChart3,
   Droplets,
   Ticket,
+  Key,
+  LogOut,
 } from "lucide-react"
+import { toast } from "sonner"
 import {
   Sidebar,
   SidebarContent,
@@ -161,13 +164,42 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarSeparator />
       <SidebarFooter className="p-4">
-        <div className="flex items-center gap-3">
-          <div className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-            RD
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+              RD
+            </div>
+            <div className="flex flex-col">
+              <span className="text-sm font-medium text-sidebar-foreground">Roberto Diaz</span>
+              <span className="text-xs text-muted-foreground">Admin</span>
+            </div>
           </div>
-          <div className="flex flex-col">
-            <span className="text-sm font-medium text-sidebar-foreground">Roberto Diaz</span>
-            <span className="text-xs text-muted-foreground">Admin</span>
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                const token = localStorage.getItem("auth_token");
+                if (token) {
+                  navigator.clipboard.writeText(token);
+                  toast.success("Token copiado al portapapeles");
+                } else {
+                  toast.error("No hay token disponible");
+                }
+              }}
+              className="text-muted-foreground hover:text-foreground"
+              title="Copiar Token JWT"
+            >
+              <Key className="size-4" />
+            </button>
+            <button
+              onClick={() => {
+                localStorage.removeItem("auth_token");
+                window.location.href = "/login";
+              }}
+              className="text-muted-foreground hover:text-destructive transition-colors"
+              title="Cerrar Sesión"
+            >
+              <LogOut className="size-4" />
+            </button>
           </div>
         </div>
       </SidebarFooter>

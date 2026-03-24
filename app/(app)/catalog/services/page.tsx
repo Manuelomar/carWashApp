@@ -42,6 +42,8 @@ export default function ServicesPage() {
   const [basePrice, setBasePrice] = useState("")
   const [durationMinutes, setDurationMinutes] = useState("")
   const [active, setActive] = useState(true)
+  const [isDirty, setIsDirty] = useState(false)
+  const isFormValid = !!name.trim() && !!basePrice.toString().trim()
 
   const resetForm = () => {
     setName("")
@@ -49,6 +51,7 @@ export default function ServicesPage() {
     setBasePrice("")
     setDurationMinutes("")
     setActive(true)
+    setIsDirty(false)
   }
 
   const openEditDialog = (service: Service) => {
@@ -60,29 +63,33 @@ export default function ServicesPage() {
     setActive(service.active)
   }
 
-  const handleSave = () => {
-    if (!name || !basePrice) return
+  const handleSave = async () => {
+    if (!isFormValid) return
 
-    if (editingService) {
-      updateService(editingService.id, {
-        name,
-        description: description || undefined,
-        basePrice: parseFloat(basePrice),
-        durationMinutes: durationMinutes ? parseInt(durationMinutes) : undefined,
-        active,
-      })
-      setEditingService(null)
-    } else {
-      addService({
-        name,
-        description: description || undefined,
-        basePrice: parseFloat(basePrice),
-        durationMinutes: durationMinutes ? parseInt(durationMinutes) : undefined,
-        active,
-      })
-      setIsAddOpen(false)
+    try {
+      if (editingService) {
+        await updateService(editingService.id, {
+          name,
+          description: description || undefined,
+          basePrice: parseFloat(basePrice),
+          durationMinutes: durationMinutes ? parseInt(durationMinutes) : undefined,
+          active,
+        })
+        setEditingService(null)
+      } else {
+        await addService({
+          name,
+          description: description || undefined,
+          basePrice: parseFloat(basePrice),
+          durationMinutes: durationMinutes ? parseInt(durationMinutes) : undefined,
+          active,
+        })
+        setIsAddOpen(false)
+      }
+      resetForm()
+    } catch (error) {
+      // Error handled by sweetalert
     }
-    resetForm()
   }
 
   const handleDelete = (id: string) => {
@@ -93,16 +100,20 @@ export default function ServicesPage() {
     updateService(service.id, { active: !service.active })
   }
 
-  const ServiceForm = () => (
-    <div className="flex flex-col gap-4">
+  const renderServiceForm = () => (
+    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Nombre</Label>
         <Input
-          className="bg-muted text-foreground"
+          className={`bg-muted text-foreground ${!name.trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
           placeholder="Nombre del servicio"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value)
+            setIsDirty(true)
+          }}
         />
+        {!name.trim() && isDirty && <span className="text-xs text-destructive">El nombre es requerido</span>}
       </div>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Descripcion</Label>
@@ -117,12 +128,16 @@ export default function ServicesPage() {
         <div className="flex flex-col gap-2">
           <Label className="text-muted-foreground">Precio Base (RD$)</Label>
           <Input
-            className="bg-muted text-foreground"
+            className={`bg-muted text-foreground ${!basePrice.toString().trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
             type="number"
             placeholder="0.00"
             value={basePrice}
-            onChange={(e) => setBasePrice(e.target.value)}
+            onChange={(e) => {
+              setBasePrice(e.target.value)
+              setIsDirty(true)
+            }}
           />
+          {!basePrice.toString().trim() && isDirty && <span className="text-xs text-destructive">El precio es requerido</span>}
         </div>
         <div className="flex flex-col gap-2">
           <Label className="text-muted-foreground">Duracion (min)</Label>
@@ -140,13 +155,13 @@ export default function ServicesPage() {
         <Switch checked={active} onCheckedChange={setActive} />
       </div>
       <Button
+        type="submit"
         className="bg-primary text-primary-foreground hover:bg-primary/90"
-        onClick={handleSave}
-        disabled={!name || !basePrice}
+        disabled={!isFormValid}
       >
         {editingService ? "Guardar Cambios" : "Guardar"}
       </Button>
-    </div>
+    </form>
   )
 
   return (
@@ -170,7 +185,7 @@ export default function ServicesPage() {
                 <DialogHeader>
                   <DialogTitle className="text-foreground">Nuevo Servicio</DialogTitle>
                 </DialogHeader>
-                <ServiceForm />
+                <div className="py-4">{renderServiceForm()}</div>
               </DialogContent>
             </Dialog>
           </div>
@@ -224,7 +239,7 @@ export default function ServicesPage() {
                         <DialogHeader>
                           <DialogTitle className="text-foreground">Editar Servicio</DialogTitle>
                         </DialogHeader>
-                        <ServiceForm />
+                        <div className="py-4">{renderServiceForm()}</div>
                       </DialogContent>
                     </Dialog>
                     <AlertDialog>

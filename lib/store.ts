@@ -43,6 +43,7 @@ interface AppState {
   tickets: Ticket[]
   cashRegisterSessions: CashRegisterSession[]
   dailyReport: DailyReport | null
+  isLoading: boolean
 
   // Ticket counter for generating ticket numbers (fallback for local use)
   ticketCounter: number
@@ -70,10 +71,10 @@ interface AppState {
   updateExtra: (id: string, data: Partial<Extra>) => Promise<void>
   deleteExtra: (id: string) => Promise<void>
 
-  // Actions - Packages (Local for now)
-  addPackage: (pkg: Omit<Package, "id">) => Package
-  updatePackage: (id: string, data: Partial<Package>) => void
-  deletePackage: (id: string) => void
+  // Actions - Packages
+  addPackage: (pkg: Omit<Package, "id">) => Promise<Package>
+  updatePackage: (id: string, data: Partial<Package>) => Promise<void>
+  deletePackage: (id: string) => Promise<void>
 
   // Actions - Employees
   addEmployee: (employee: Omit<Employee, "id">) => Promise<Employee>
@@ -86,8 +87,8 @@ interface AppState {
   updateOrderStatus: (id: string, status: OrderStatus) => Promise<void>
   deleteOrder: (id: string) => Promise<void>
 
-  // Actions - Payments (Local for now)
-  addPayment: (payment: Omit<Payment, "id" | "paidAt">) => Payment
+  // Actions - Payments
+  addPayment: (payment: Omit<Payment, "id" | "paidAt">) => Promise<Payment>
 
   // Actions - Inventory
   addInventoryItem: (item: Omit<InventoryItem, "id">) => Promise<InventoryItem>
@@ -136,6 +137,7 @@ export const useStore = create<AppState>((set, get) => ({
   cashRegisterSessions: [],
   dailyReport: null,
   ticketCounter: 1,
+  isLoading: true,
 
   // Initialization
   initializeStore: async () => {
@@ -149,7 +151,9 @@ export const useStore = create<AppState>((set, get) => ({
         orders,
         inventoryItems,
         tickets,
-        cashSessions
+        cashSessions,
+        packages,
+        payments
       ] = await Promise.all([
         api.get<Customer[]>("/customers").catch(() => []),
         api.get<Vehicle[]>("/vehicles").catch(() => []),
@@ -159,7 +163,9 @@ export const useStore = create<AppState>((set, get) => ({
         api.get<Order[]>("/orders").catch(() => []),
         api.get<InventoryItem[]>("/inventory").catch(() => []),
         api.get<Ticket[]>("/tickets").catch(() => []),
-        api.get<CashRegisterSession[]>("/cash-register").catch(() => [])
+        api.get<CashRegisterSession[]>("/cash-register").catch(() => []),
+        api.get<Package[]>("/packages").catch(() => []),
+        api.get<Payment[]>("/payments").catch(() => [])
       ])
 
       set({
@@ -171,10 +177,14 @@ export const useStore = create<AppState>((set, get) => ({
         orders,
         inventoryItems,
         tickets,
-        cashRegisterSessions: cashSessions
+        cashRegisterSessions: cashSessions,
+        packages,
+        payments,
+        isLoading: false
       })
     } catch (error) {
       console.error("Failed to initialize store", error)
+      set({ isLoading: false })
     }
   },
 
@@ -262,20 +272,22 @@ export const useStore = create<AppState>((set, get) => ({
     }))
   },
 
-  // Package actions (Local)
-  addPackage: (data) => {
-    const pkg: Package = { ...data, id: generateId() }
+  // Package actions
+  addPackage: async (data) => {
+    const pkg = await api.post<Package>("/packages", data);
     set((state) => ({ packages: [...state.packages, pkg] }))
     return pkg
   },
-  updatePackage: (id, data) => {
+  updatePackage: async (id, data) => {
+    const updated = await api.patch<Package>(`/packages/${id}`, data);
     set((state) => ({
       packages: state.packages.map((p) =>
-        p.id === id ? { ...p, ...data } : p
+        p.id === id ? { ...p, ...updated } : p
       ),
     }))
   },
-  deletePackage: (id) => {
+  deletePackage: async (id) => {
+    await api.delete(`/packages/${id}`);
     set((state) => ({
       packages: state.packages.filter((p) => p.id !== id),
     }))
@@ -331,13 +343,9 @@ export const useStore = create<AppState>((set, get) => ({
     }))
   },
 
-  // Payment actions (Local for now)
-  addPayment: (data) => {
-    const payment: Payment = {
-      ...data,
-      id: generateId(),
-      paidAt: new Date().toISOString(),
-    }
+  // Payment actions
+  addPayment: async (data) => {
+    const payment = await api.post<Payment>("/payments", data);
     set((state) => ({ payments: [...state.payments, payment] }))
     return payment
   },

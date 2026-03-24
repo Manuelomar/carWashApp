@@ -16,33 +16,36 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useStore } from "@/lib/store"
 import { formatMoney } from "@/lib/format"
-import { useMemo } from "react"
+import { useMemo, useState, useEffect } from "react"
 
 const COLORS = ["#dc2626", "#ef4444", "#f87171", "#fca5a5", "#fee2e2"]
 
 export default function ReportsPage() {
   const { orders, employees, payments, services } = useStore()
 
-  // Service report data
-  const serviceData = useMemo(() => {
-    const counts: Record<string, number> = {}
-    orders.forEach(order => {
-      order.services.forEach(s => {
-        counts[s.serviceName] = (counts[s.serviceName] || 0) + 1
-      })
-    })
-    return Object.entries(counts).map(([name, count]) => ({ name, count }))
-  }, [orders])
+  // Backend-provided report data
+  const [serviceData, setServiceData] = useState<{name: string, count: number, total: number}[]>([])
+  const [employeeData, setEmployeeData] = useState<{name: string, ordenes: number, ingresos: number}[]>([])
 
-  // Employee productivity
-  const employeeData = useMemo(() => {
-    return employees
-      .filter((e) => e.role === "Washer")
-      .map((emp) => ({
-        name: emp.fullName.split(" ")[0],
-        ordenes: orders.filter((o) => o.assignedToEmployeeId === emp.id).length,
-      }))
-  }, [employees, orders])
+  useEffect(() => {
+    import("@/lib/api").then(({ api }) => {
+      api.get<any[]>("/reports/by-service").then(data => {
+        setServiceData(data.map(d => ({ 
+          name: d.name || 'Desconocido', 
+          count: parseInt(d.count || '0', 10), 
+          total: parseFloat(d.total || '0') 
+        })))
+      }).catch(console.error)
+      
+      api.get<any[]>("/reports/by-employee").then(data => {
+        setEmployeeData(data.map(d => ({ 
+          name: d.name ? d.name.split(" ")[0] : 'No Asignado', 
+          ordenes: parseInt(d.count || '0', 10), 
+          ingresos: parseFloat(d.total || '0') 
+        })))
+      }).catch(console.error)
+    })
+  }, [])
 
   // Payment method breakdown
   const paymentMethodData = useMemo(() => [

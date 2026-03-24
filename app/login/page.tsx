@@ -14,7 +14,7 @@ export default function LoginPage() {
   const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
   const [identifier, setIdentifier] = useState("zaimon321@gmail.com")
-  const [password, setPassword] = useState("zaimon123")
+  const [password, setPassword] = useState("Zaimon123")
   const [isLoading, setIsLoading] = useState(false)
 
   const handleLogin = async (e: React.FormEvent) => {

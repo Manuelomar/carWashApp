@@ -1,4 +1,5 @@
 const API_URL = "http://localhost:3001/api"
+import Swal from 'sweetalert2'
 
 export interface ApiResponse<T> {
   status: number
@@ -24,6 +25,43 @@ const getAuthHeaders = (): HeadersInit => {
   return headers
 }
 
+const handleApiError = (res: Response, json: ApiResponse<any>) => {
+  if (res.status === 401 && typeof window !== "undefined") {
+    window.location.href = "/login"
+  } else if (typeof window !== "undefined") {
+    const errorMsg = json.errors && json.errors.length > 0 
+      ? json.errors.join('\n') 
+      : (json.message || "Ocurrió un error inesperado");
+      
+    Swal.fire({
+      icon: 'error',
+      title: 'Error',
+      text: errorMsg,
+      confirmButtonColor: '#ef4444'
+    });
+  }
+  throw new Error(json.message || "Ocurrió un error")
+}
+
+const handleApiSuccess = (method: string, endpoint: string) => {
+  if (typeof window === "undefined" || endpoint.includes("/auth")) return;
+  
+  let msg = "";
+  if (method === "POST") msg = "Creado correctamente";
+  else if (method === "PATCH") msg = "Editado correctamente";
+  else if (method === "DELETE") msg = "Eliminado correctamente";
+  
+  if (msg) {
+    Swal.fire({
+      icon: 'success',
+      title: '¡Éxito!',
+      text: msg,
+      timer: 2000,
+      showConfirmButton: false
+    });
+  }
+}
+
 export const api = {
   get: async <T>(endpoint: string): Promise<T> => {
     const res = await fetch(`${API_URL}${endpoint}`, {
@@ -31,10 +69,7 @@ export const api = {
     })
     const json: ApiResponse<T> = await res.json()
     if (!res.ok || !json.success) {
-      if (res.status === 401 && typeof window !== "undefined") {
-        window.location.href = "/login"
-      }
-      throw new Error(json.message || "An error occurred")
+      handleApiError(res, json)
     }
     return json.data
   },
@@ -47,10 +82,9 @@ export const api = {
     })
     const json: ApiResponse<T> = await res.json()
     if (!res.ok || !json.success) {
-      if (res.status === 401 && typeof window !== "undefined") {
-         window.location.href = "/login"
-      }
-      throw new Error(json.message || "An error occurred")
+      handleApiError(res, json)
+    } else {
+      handleApiSuccess("POST", endpoint)
     }
     return json.data
   },
@@ -63,10 +97,9 @@ export const api = {
     })
     const json: ApiResponse<T> = await res.json()
     if (!res.ok || !json.success) {
-      if (res.status === 401 && typeof window !== "undefined") {
-         window.location.href = "/login"
-      }
-      throw new Error(json.message || "An error occurred")
+      handleApiError(res, json)
+    } else {
+      handleApiSuccess("PATCH", endpoint)
     }
     return json.data
   },
@@ -78,10 +111,9 @@ export const api = {
     })
     const json: ApiResponse<T> = await res.json()
     if (!res.ok || !json.success) {
-      if (res.status === 401 && typeof window !== "undefined") {
-         window.location.href = "/login"
-      }
-      throw new Error(json.message || "An error occurred")
+      handleApiError(res, json)
+    } else {
+      handleApiSuccess("DELETE", endpoint)
     }
     return json.data
   },

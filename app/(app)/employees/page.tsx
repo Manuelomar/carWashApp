@@ -69,6 +69,8 @@ export default function EmployeesPage() {
   const [active, setActive] = useState(true)
   const [commissionType, setCommissionType] = useState<CommissionType | "">("")
   const [commissionValue, setCommissionValue] = useState("")
+  const [isDirty, setIsDirty] = useState(false)
+  const isFormValid = !!fullName.trim()
 
   const resetForm = () => {
     setFullName("")
@@ -76,6 +78,7 @@ export default function EmployeesPage() {
     setActive(true)
     setCommissionType("")
     setCommissionValue("")
+    setIsDirty(false)
   }
 
   const openEditDialog = (employee: Employee) => {
@@ -87,8 +90,8 @@ export default function EmployeesPage() {
     setCommissionValue(employee.commissionValue?.toString() || "")
   }
 
-  const handleSave = () => {
-    if (!fullName) return
+  const handleSave = async () => {
+    if (!isFormValid) return
 
     const data: Omit<Employee, "id"> = {
       fullName,
@@ -98,14 +101,18 @@ export default function EmployeesPage() {
       commissionValue: commissionValue ? parseFloat(commissionValue) : undefined,
     }
 
-    if (editingEmployee) {
-      updateEmployee(editingEmployee.id, data)
-      setEditingEmployee(null)
-    } else {
-      addEmployee(data)
-      setIsAddOpen(false)
+    try {
+      if (editingEmployee) {
+        await updateEmployee(editingEmployee.id, data)
+        setEditingEmployee(null)
+      } else {
+        await addEmployee(data)
+        setIsAddOpen(false)
+      }
+      resetForm()
+    } catch (error) {
+      // Error handled by sweetalert
     }
-    resetForm()
   }
 
   const handleDelete = (id: string) => {
@@ -119,16 +126,20 @@ export default function EmployeesPage() {
   const getOrderCount = (empId: string) =>
     orders.filter((o) => o.assignedToEmployeeId === empId).length
 
-  const EmployeeForm = () => (
-    <div className="flex flex-col gap-4">
+  const renderEmployeeForm = () => (
+    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Nombre Completo</Label>
         <Input
-          className="bg-muted text-foreground"
+          className={`bg-muted text-foreground ${!fullName.trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
           placeholder="Nombre del empleado"
           value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
+          onChange={(e) => {
+            setFullName(e.target.value)
+            setIsDirty(true)
+          }}
         />
+        {!fullName.trim() && isDirty && <span className="text-xs text-destructive">El nombre es requerido</span>}
       </div>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Rol</Label>
@@ -175,13 +186,13 @@ export default function EmployeesPage() {
         <Switch checked={active} onCheckedChange={setActive} />
       </div>
       <Button
+        type="submit"
         className="bg-primary text-primary-foreground hover:bg-primary/90"
-        onClick={handleSave}
-        disabled={!fullName}
+        disabled={!isFormValid}
       >
         {editingEmployee ? "Guardar Cambios" : "Guardar"}
       </Button>
-    </div>
+    </form>
   )
 
   return (
@@ -205,7 +216,7 @@ export default function EmployeesPage() {
                 <DialogHeader>
                   <DialogTitle className="text-foreground">Nuevo Empleado</DialogTitle>
                 </DialogHeader>
-                <EmployeeForm />
+                <div className="py-4">{renderEmployeeForm()}</div>
               </DialogContent>
             </Dialog>
           </div>
@@ -272,7 +283,7 @@ export default function EmployeesPage() {
                               <DialogHeader>
                                 <DialogTitle className="text-foreground">Editar Empleado</DialogTitle>
                               </DialogHeader>
-                              <EmployeeForm />
+                              <div className="py-4">{renderEmployeeForm()}</div>
                             </DialogContent>
                           </Dialog>
                           <AlertDialog>

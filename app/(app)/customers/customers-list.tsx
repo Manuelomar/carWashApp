@@ -47,12 +47,15 @@ export function CustomersList() {
   const [phone, setPhone] = useState("")
   const [email, setEmail] = useState("")
   const [documentId, setDocumentId] = useState("")
+  const [isDirty, setIsDirty] = useState(false)
+  const isFormValid = !!fullName.trim() && !!email.trim()
 
   const resetForm = () => {
     setFullName("")
     setPhone("")
     setEmail("")
     setDocumentId("")
+    setIsDirty(false)
   }
 
   const openEditDialog = (customer: Customer) => {
@@ -63,27 +66,31 @@ export function CustomersList() {
     setDocumentId(customer.documentId || "")
   }
 
-  const handleSave = () => {
-    if (!fullName) return
+  const handleSave = async () => {
+    if (!isFormValid) return
 
-    if (editingCustomer) {
-      updateCustomer(editingCustomer.id, {
-        fullName,
-        phone: phone || undefined,
-        email: email || undefined,
-        documentId: documentId || undefined,
-      })
-      setEditingCustomer(null)
-    } else {
-      addCustomer({
-        fullName,
-        phone: phone || undefined,
-        email: email || undefined,
-        documentId: documentId || undefined,
-      })
-      setIsAddOpen(false)
+    try {
+      if (editingCustomer) {
+        await updateCustomer(editingCustomer.id, {
+          fullName,
+          phone: phone || undefined,
+          email: email || undefined,
+          documentId: documentId || undefined,
+        })
+        setEditingCustomer(null)
+      } else {
+        await addCustomer({
+          fullName,
+          phone: phone || undefined,
+          email: email || undefined,
+          documentId: documentId || undefined,
+        })
+        setIsAddOpen(false)
+      }
+      resetForm()
+    } catch (error) {
+      // Error is handled globally by api.ts SweetAlert
     }
-    resetForm()
   }
 
   const handleDelete = (id: string) => {
@@ -97,16 +104,20 @@ export function CustomersList() {
       c.email?.toLowerCase().includes(search.toLowerCase())
   )
 
-  const CustomerForm = () => (
-    <div className="flex flex-col gap-4">
+  const renderCustomerForm = () => (
+    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Nombre Completo</Label>
         <Input
-          className="bg-muted text-foreground"
+          className={`bg-muted text-foreground ${!fullName.trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
           placeholder="Nombre del cliente"
           value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
+          onChange={(e) => {
+            setFullName(e.target.value)
+            setIsDirty(true)
+          }}
         />
+        {!fullName.trim() && isDirty && <span className="text-xs text-destructive">Este campo es requerido</span>}
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-2">
@@ -121,11 +132,15 @@ export function CustomersList() {
         <div className="flex flex-col gap-2">
           <Label className="text-muted-foreground">Email</Label>
           <Input
-            className="bg-muted text-foreground"
+            className={`bg-muted text-foreground ${!email.trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
             placeholder="email@ejemplo.com"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              setIsDirty(true)
+            }}
           />
+          {!email.trim() && isDirty && <span className="text-xs text-destructive">Este campo es requerido</span>}
         </div>
       </div>
       <div className="flex flex-col gap-2">
@@ -138,13 +153,13 @@ export function CustomersList() {
         />
       </div>
       <Button
+        type="submit"
         className="bg-primary text-primary-foreground hover:bg-primary/90"
-        onClick={handleSave}
-        disabled={!fullName}
+        disabled={!isFormValid}
       >
         {editingCustomer ? "Guardar Cambios" : "Guardar Cliente"}
       </Button>
-    </div>
+    </form>
   )
 
   return (
@@ -165,7 +180,7 @@ export function CustomersList() {
             <DialogHeader>
               <DialogTitle className="text-foreground">Nuevo Cliente</DialogTitle>
             </DialogHeader>
-            <CustomerForm />
+            <div className="py-4">{renderCustomerForm()}</div>
           </DialogContent>
         </Dialog>
       </div>
@@ -235,7 +250,7 @@ export function CustomersList() {
                             <DialogHeader>
                               <DialogTitle className="text-foreground">Editar Cliente</DialogTitle>
                             </DialogHeader>
-                            <CustomerForm />
+                            <div className="py-4">{renderCustomerForm()}</div>
                           </DialogContent>
                         </Dialog>
                         <AlertDialog>

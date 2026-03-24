@@ -18,7 +18,8 @@ import { useStore } from "@/lib/store"
 import { formatMoney, formatTime, formatDateTime } from "@/lib/format"
 
 export default function CashierPage() {
-  const { orders, payments } = useStore()
+  const { orders, payments, cashRegisterSessions, openCashRegister, closeCashRegister } = useStore()
+  const activeSession = cashRegisterSessions.find(s => s.status === 'open')
   const pendingPayment = orders.filter((o) => o.status === "Finished")
   const todayPayments = payments
 
@@ -106,9 +107,30 @@ export default function CashierPage() {
           <Card className="border-border bg-card">
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle className="text-foreground">Historial de Pagos</CardTitle>
-              <Button variant="outline" className="border-border text-muted-foreground hover:text-foreground">
-                Cierre de Caja
-              </Button>
+              {activeSession ? (
+                <Button 
+                  variant="outline" 
+                  className="border-red-900 text-red-500 hover:bg-red-950 hover:text-red-400"
+                  onClick={() => {
+                    closeCashRegister(activeSession.id, { closingBalance: totalCash + totalCard + totalTransfer })
+                      .then(() => alert('Caja cerrada exitosamente'))
+                      .catch(e => alert(e.message))
+                  }}
+                >
+                  Cerrar Caja
+                </Button>
+              ) : (
+                <Button 
+                  className="bg-primary text-primary-foreground hover:bg-primary/90"
+                  onClick={() => {
+                    openCashRegister({ openingBalance: 0 })
+                      .then(() => alert('Caja abierta exitosamente'))
+                      .catch(e => alert(e.message))
+                  }}
+                >
+                  Abrir Caja
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               <Table>

@@ -72,6 +72,10 @@ export default function InventoryPage() {
   const [movementType, setMovementType] = useState<"In" | "Out">("In")
   const [movementQuantity, setMovementQuantity] = useState("")
   const [movementReason, setMovementReason] = useState("")
+  const [isDirty, setIsDirty] = useState(false)
+  const [isMovementDirty, setIsMovementDirty] = useState(false)
+  const isItemValid = !!name.trim() && !!stock.toString().trim()
+  const isMovementValid = !!movementItemId.trim() && !!movementQuantity.toString().trim() && !!movementReason.trim()
 
   const lowStockItems = inventoryItems.filter(
     (item) => item.minStock && item.stock <= item.minStock
@@ -83,6 +87,7 @@ export default function InventoryPage() {
     setStock("")
     setMinStock("")
     setActive(true)
+    setIsDirty(false)
   }
 
   const resetMovementForm = () => {
@@ -90,6 +95,7 @@ export default function InventoryPage() {
     setMovementType("In")
     setMovementQuantity("")
     setMovementReason("")
+    setIsMovementDirty(false)
   }
 
   const openEditDialog = (item: InventoryItem) => {
@@ -101,8 +107,8 @@ export default function InventoryPage() {
     setActive(item.active)
   }
 
-  const handleSave = () => {
-    if (!name || !stock) return
+  const handleSave = async () => {
+    if (!isItemValid) return
 
     const data = {
       name,
@@ -112,52 +118,64 @@ export default function InventoryPage() {
       active,
     }
 
-    if (editingItem) {
-      updateInventoryItem(editingItem.id, data)
-      setEditingItem(null)
-    } else {
-      addInventoryItem(data)
-      setIsAddOpen(false)
+    try {
+      if (editingItem) {
+        await updateInventoryItem(editingItem.id, data)
+        setEditingItem(null)
+      } else {
+        await addInventoryItem(data)
+        setIsAddOpen(false)
+      }
+      resetForm()
+    } catch (error) {
+      // Error handled by sweetalert
     }
-    resetForm()
   }
 
   const handleDelete = (id: string) => {
     deleteInventoryItem(id)
   }
 
-  const handleAddMovement = () => {
-    if (!movementItemId || !movementQuantity || !movementReason) return
+  const handleAddMovement = async () => {
+    if (!isMovementValid) return
 
     const item = inventoryItems.find((i) => i.id === movementItemId)
     if (!item) return
 
-    addInventoryMovement({
-      itemId: movementItemId,
-      itemName: item.name,
-      type: movementType,
-      quantity: parseInt(movementQuantity),
-      reason: movementReason,
-    })
+    try {
+      await addInventoryMovement({
+        itemId: movementItemId,
+        itemName: item.name,
+        type: movementType,
+        quantity: parseInt(movementQuantity),
+        reason: movementReason,
+      })
 
-    setIsMovementOpen(false)
-    resetMovementForm()
+      setIsMovementOpen(false)
+      resetMovementForm()
+    } catch (error) {
+      // Error handled by sweetalert
+    }
   }
 
-  const ItemForm = () => (
-    <div className="flex flex-col gap-4">
+  const renderItemForm = () => (
+    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Nombre</Label>
         <Input
-          className="bg-muted text-foreground"
+          className={`bg-muted text-foreground ${!name.trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
           placeholder="Nombre del producto"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value)
+            setIsDirty(true)
+          }}
         />
+        {!name.trim() && isDirty && <span className="text-xs text-destructive">El nombre es requerido</span>}
       </div>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Unidad</Label>
-        <Select value={unit} onValueChange={(v) => setUnit(v as InventoryUnit)}>
+        <Select required value={unit} onValueChange={(v) => setUnit(v as InventoryUnit)}>
           <SelectTrigger className="bg-muted text-foreground">
             <SelectValue placeholder="Unidad" />
           </SelectTrigger>
@@ -173,12 +191,16 @@ export default function InventoryPage() {
         <div className="flex flex-col gap-2">
           <Label className="text-muted-foreground">Stock {editingItem ? "Actual" : "Inicial"}</Label>
           <Input
-            className="bg-muted text-foreground"
+            className={`bg-muted text-foreground ${!stock.toString().trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
             type="number"
             placeholder="0"
             value={stock}
-            onChange={(e) => setStock(e.target.value)}
+            onChange={(e) => {
+              setStock(e.target.value)
+              setIsDirty(true)
+            }}
           />
+          {!stock.toString().trim() && isDirty && <span className="text-xs text-destructive">El stock es requerido</span>}
         </div>
         <div className="flex flex-col gap-2">
           <Label className="text-muted-foreground">Stock Minimo</Label>
@@ -196,21 +218,21 @@ export default function InventoryPage() {
         <Switch checked={active} onCheckedChange={setActive} />
       </div>
       <Button
+        type="submit"
         className="bg-primary text-primary-foreground hover:bg-primary/90"
-        onClick={handleSave}
-        disabled={!name || !stock}
+        disabled={!isItemValid}
       >
         {editingItem ? "Guardar Cambios" : "Guardar"}
       </Button>
-    </div>
+    </form>
   )
 
-  const MovementForm = () => (
-    <div className="flex flex-col gap-4">
+  const renderMovementForm = () => (
+    <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); handleAddMovement(); }}>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Producto</Label>
-        <Select value={movementItemId} onValueChange={setMovementItemId}>
-          <SelectTrigger className="bg-muted text-foreground">
+        <Select required value={movementItemId} onValueChange={(v) => { setMovementItemId(v); setIsMovementDirty(true); }}>
+          <SelectTrigger className={`bg-muted text-foreground ${!movementItemId.trim() && isMovementDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}>
             <SelectValue placeholder="Seleccionar producto" />
           </SelectTrigger>
           <SelectContent className="bg-card text-foreground border-border">
@@ -219,10 +241,11 @@ export default function InventoryPage() {
             ))}
           </SelectContent>
         </Select>
+        {!movementItemId.trim() && isMovementDirty && <span className="text-xs text-destructive">Seleccione un producto</span>}
       </div>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Tipo de Movimiento</Label>
-        <Select value={movementType} onValueChange={(v) => setMovementType(v as "In" | "Out")}>
+        <Select required value={movementType} onValueChange={(v) => setMovementType(v as "In" | "Out")}>
           <SelectTrigger className="bg-muted text-foreground">
             <SelectValue />
           </SelectTrigger>
@@ -235,30 +258,38 @@ export default function InventoryPage() {
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Cantidad</Label>
         <Input
-          className="bg-muted text-foreground"
+          className={`bg-muted text-foreground ${!movementQuantity.toString().trim() && isMovementDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
           type="number"
           placeholder="0"
           value={movementQuantity}
-          onChange={(e) => setMovementQuantity(e.target.value)}
+          onChange={(e) => {
+            setMovementQuantity(e.target.value)
+            setIsMovementDirty(true)
+          }}
         />
+        {!movementQuantity.toString().trim() && isMovementDirty && <span className="text-xs text-destructive">La cantidad es requerida</span>}
       </div>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Razon</Label>
         <Input
-          className="bg-muted text-foreground"
+          className={`bg-muted text-foreground ${!movementReason.trim() && isMovementDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
           placeholder="Motivo del movimiento"
           value={movementReason}
-          onChange={(e) => setMovementReason(e.target.value)}
+          onChange={(e) => {
+            setMovementReason(e.target.value)
+            setIsMovementDirty(true)
+          }}
         />
+        {!movementReason.trim() && isMovementDirty && <span className="text-xs text-destructive">El motivo es requerido</span>}
       </div>
       <Button
+        type="submit"
         className="bg-primary text-primary-foreground hover:bg-primary/90"
-        onClick={handleAddMovement}
-        disabled={!movementItemId || !movementQuantity || !movementReason}
+        disabled={!isMovementValid}
       >
         Registrar Movimiento
       </Button>
-    </div>
+    </form>
   )
 
   return (
@@ -283,7 +314,7 @@ export default function InventoryPage() {
                   <DialogHeader>
                     <DialogTitle className="text-foreground">Registrar Movimiento</DialogTitle>
                   </DialogHeader>
-                  <MovementForm />
+                  <div className="py-4">{renderMovementForm()}</div>
                 </DialogContent>
               </Dialog>
               <Dialog open={isAddOpen} onOpenChange={(open) => { setIsAddOpen(open); if (!open) resetForm(); }}>
@@ -297,7 +328,7 @@ export default function InventoryPage() {
                   <DialogHeader>
                     <DialogTitle className="text-foreground">Nuevo Producto</DialogTitle>
                   </DialogHeader>
-                  <ItemForm />
+                  <div className="py-4">{renderItemForm()}</div>
                 </DialogContent>
               </Dialog>
             </div>
@@ -389,7 +420,7 @@ export default function InventoryPage() {
                                     <DialogHeader>
                                       <DialogTitle className="text-foreground">Editar Producto</DialogTitle>
                                     </DialogHeader>
-                                    <ItemForm />
+                                    <div className="py-4">{renderItemForm()}</div>
                                   </DialogContent>
                                 </Dialog>
                                 <AlertDialog>

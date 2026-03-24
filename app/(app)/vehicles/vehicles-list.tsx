@@ -62,6 +62,8 @@ export function VehiclesList() {
   const [brand, setBrand] = useState("")
   const [model, setModel] = useState("")
   const [color, setColor] = useState("")
+  const [isDirty, setIsDirty] = useState(false)
+  const isFormValid = !!plate.trim() && !!brand.trim() && !!model.trim()
 
   const resetForm = () => {
     setCustomerId("")
@@ -70,6 +72,7 @@ export function VehiclesList() {
     setBrand("")
     setModel("")
     setColor("")
+    setIsDirty(false)
   }
 
   const openEditDialog = (vehicle: Vehicle) => {
@@ -82,31 +85,35 @@ export function VehiclesList() {
     setColor(vehicle.color || "")
   }
 
-  const handleSave = () => {
-    if (!plate || !brand || !model) return
+  const handleSave = async () => {
+    if (!isFormValid) return
 
-    if (editingVehicle) {
-      updateVehicle(editingVehicle.id, {
-        customerId: customerId || undefined,
-        plate,
-        type,
-        brand,
-        model,
-        color: color || undefined,
-      })
-      setEditingVehicle(null)
-    } else {
-      addVehicle({
-        customerId: customerId || undefined,
-        plate,
-        type,
-        brand,
-        model,
-        color: color || undefined,
-      })
-      setIsAddOpen(false)
+    try {
+      if (editingVehicle) {
+        await updateVehicle(editingVehicle.id, {
+          customerId: customerId || undefined,
+          plate,
+          type,
+          brand,
+          model,
+          color: color || undefined,
+        })
+        setEditingVehicle(null)
+      } else {
+        await addVehicle({
+          customerId: customerId || undefined,
+          plate,
+          type,
+          brand,
+          model,
+          color: color || undefined,
+        })
+        setIsAddOpen(false)
+      }
+      resetForm()
+    } catch (error) {
+      // Error handled by sweetalert
     }
-    resetForm()
   }
 
   const handleDelete = (id: string) => {
@@ -125,8 +132,8 @@ export function VehiclesList() {
     return customers.find((c) => c.id === custId)?.fullName ?? "-"
   }
 
-  const VehicleForm = () => (
-    <div className="flex flex-col gap-4">
+  const renderVehicleForm = () => (
+    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Cliente (opcional)</Label>
         <Select value={customerId} onValueChange={setCustomerId}>
@@ -145,15 +152,19 @@ export function VehiclesList() {
         <div className="flex flex-col gap-2">
           <Label className="text-muted-foreground">Placa</Label>
           <Input
-            className="bg-muted text-foreground"
+            className={`bg-muted text-foreground ${!plate.trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
             placeholder="A123456"
             value={plate}
-            onChange={(e) => setPlate(e.target.value)}
+            onChange={(e) => {
+              setPlate(e.target.value)
+              setIsDirty(true)
+            }}
           />
+          {!plate.trim() && isDirty && <span className="text-xs text-destructive">La placa es requerida</span>}
         </div>
         <div className="flex flex-col gap-2">
           <Label className="text-muted-foreground">Tipo</Label>
-          <Select value={type} onValueChange={(v) => setType(v as VehicleType)}>
+          <Select required value={type} onValueChange={(v) => setType(v as VehicleType)}>
             <SelectTrigger className="bg-muted text-foreground">
               <SelectValue placeholder="Tipo" />
             </SelectTrigger>
@@ -170,20 +181,28 @@ export function VehiclesList() {
         <div className="flex flex-col gap-2">
           <Label className="text-muted-foreground">Marca</Label>
           <Input
-            className="bg-muted text-foreground"
+            className={`bg-muted text-foreground ${!brand.trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
             placeholder="Toyota"
             value={brand}
-            onChange={(e) => setBrand(e.target.value)}
+            onChange={(e) => {
+              setBrand(e.target.value)
+              setIsDirty(true)
+            }}
           />
+          {!brand.trim() && isDirty && <span className="text-xs text-destructive">La marca es requerida</span>}
         </div>
         <div className="flex flex-col gap-2">
           <Label className="text-muted-foreground">Modelo</Label>
           <Input
-            className="bg-muted text-foreground"
+            className={`bg-muted text-foreground ${!model.trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
             placeholder="Corolla 2024"
             value={model}
-            onChange={(e) => setModel(e.target.value)}
+            onChange={(e) => {
+              setModel(e.target.value)
+              setIsDirty(true)
+            }}
           />
+          {!model.trim() && isDirty && <span className="text-xs text-destructive">El modelo es requerido</span>}
         </div>
       </div>
       <div className="flex flex-col gap-2">
@@ -196,13 +215,13 @@ export function VehiclesList() {
         />
       </div>
       <Button
+        type="submit"
         className="bg-primary text-primary-foreground hover:bg-primary/90"
-        onClick={handleSave}
-        disabled={!plate || !brand || !model}
+        disabled={!isFormValid}
       >
         {editingVehicle ? "Guardar Cambios" : "Guardar Vehiculo"}
       </Button>
-    </div>
+    </form>
   )
 
   return (
@@ -223,7 +242,7 @@ export function VehiclesList() {
             <DialogHeader>
               <DialogTitle className="text-foreground">Nuevo Vehiculo</DialogTitle>
             </DialogHeader>
-            <VehicleForm />
+            <div className="py-4">{renderVehicleForm()}</div>
           </DialogContent>
         </Dialog>
       </div>
@@ -280,7 +299,7 @@ export function VehiclesList() {
                           <DialogHeader>
                             <DialogTitle className="text-foreground">Editar Vehiculo</DialogTitle>
                           </DialogHeader>
-                          <VehicleForm />
+                          <div className="py-4">{renderVehicleForm()}</div>
                         </DialogContent>
                       </Dialog>
                       <AlertDialog>

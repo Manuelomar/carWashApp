@@ -39,11 +39,14 @@ export default function ExtrasPage() {
   const [name, setName] = useState("")
   const [price, setPrice] = useState("")
   const [active, setActive] = useState(true)
+  const [isDirty, setIsDirty] = useState(false)
+  const isFormValid = !!name.trim() && !!price.toString().trim()
 
   const resetForm = () => {
     setName("")
     setPrice("")
     setActive(true)
+    setIsDirty(false)
   }
 
   const openEditDialog = (extra: Extra) => {
@@ -53,25 +56,29 @@ export default function ExtrasPage() {
     setActive(extra.active)
   }
 
-  const handleSave = () => {
-    if (!name || !price) return
+  const handleSave = async () => {
+    if (!isFormValid) return
 
-    if (editingExtra) {
-      updateExtra(editingExtra.id, {
-        name,
-        price: parseFloat(price),
-        active,
-      })
-      setEditingExtra(null)
-    } else {
-      addExtra({
-        name,
-        price: parseFloat(price),
-        active,
-      })
-      setIsAddOpen(false)
+    try {
+      if (editingExtra) {
+        await updateExtra(editingExtra.id, {
+          name,
+          price: parseFloat(price),
+          active,
+        })
+        setEditingExtra(null)
+      } else {
+        await addExtra({
+          name,
+          price: parseFloat(price),
+          active,
+        })
+        setIsAddOpen(false)
+      }
+      resetForm()
+    } catch (error) {
+      // Error handled by sweetalert
     }
-    resetForm()
   }
 
   const handleDelete = (id: string) => {
@@ -82,39 +89,47 @@ export default function ExtrasPage() {
     updateExtra(extra.id, { active: !extra.active })
   }
 
-  const ExtraForm = () => (
-    <div className="flex flex-col gap-4">
+  const renderExtraForm = () => (
+    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Nombre</Label>
         <Input
-          className="bg-muted text-foreground"
+          className={`bg-muted text-foreground ${!name.trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
           placeholder="Nombre del extra"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value)
+            setIsDirty(true)
+          }}
         />
+        {!name.trim() && isDirty && <span className="text-xs text-destructive">El nombre es requerido</span>}
       </div>
       <div className="flex flex-col gap-2">
         <Label className="text-muted-foreground">Precio (RD$)</Label>
         <Input
-          className="bg-muted text-foreground"
+          className={`bg-muted text-foreground ${!price.toString().trim() && isDirty ? "border-destructive focus-visible:ring-destructive" : ""}`}
           type="number"
           placeholder="0.00"
           value={price}
-          onChange={(e) => setPrice(e.target.value)}
+          onChange={(e) => {
+            setPrice(e.target.value)
+            setIsDirty(true)
+          }}
         />
+        {!price.toString().trim() && isDirty && <span className="text-xs text-destructive">El precio es requerido</span>}
       </div>
       <div className="flex items-center justify-between">
         <Label className="text-muted-foreground">Activo</Label>
         <Switch checked={active} onCheckedChange={setActive} />
       </div>
       <Button
+        type="submit"
         className="bg-primary text-primary-foreground hover:bg-primary/90"
-        onClick={handleSave}
-        disabled={!name || !price}
+        disabled={!isFormValid}
       >
         {editingExtra ? "Guardar Cambios" : "Guardar"}
       </Button>
-    </div>
+    </form>
   )
 
   return (
@@ -138,7 +153,7 @@ export default function ExtrasPage() {
                 <DialogHeader>
                   <DialogTitle className="text-foreground">Nuevo Extra</DialogTitle>
                 </DialogHeader>
-                <ExtraForm />
+                <div className="py-4">{renderExtraForm()}</div>
               </DialogContent>
             </Dialog>
           </div>
@@ -177,7 +192,7 @@ export default function ExtrasPage() {
                         <DialogHeader>
                           <DialogTitle className="text-foreground">Editar Extra</DialogTitle>
                         </DialogHeader>
-                        <ExtraForm />
+                        <div className="py-4">{renderExtraForm()}</div>
                       </DialogContent>
                     </Dialog>
                     <AlertDialog>

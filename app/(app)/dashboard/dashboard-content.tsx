@@ -47,16 +47,24 @@ export function DashboardContent() {
     .sort((a, b) => b.count - a.count)
     .slice(0, 4)
 
-  // Weekly revenue (mock data for chart)
-  const weeklyRevenue = [
-    { day: "Lun", amount: 5200 },
-    { day: "Mar", amount: 3800 },
-    { day: "Mie", amount: 6100 },
-    { day: "Jue", amount: 4500 },
-    { day: "Vie", amount: 7200 },
-    { day: "Sab", amount: 9800 },
-    { day: "Dom", amount: revenueToday || 4650 },
-  ]
+  // Weekly revenue calculated from actual orders data
+  const weeklyRevenue = Array.from({ length: 7 }).map((_, i) => {
+    const d = new Date()
+    d.setDate(d.getDate() - (6 - i))
+    const dateStr = d.toISOString().split("T")[0]
+    let dayName = d.toLocaleDateString("es-ES", { weekday: "short" })
+    // Remove trailing dot if it exists (e.g., 'sáb.')
+    dayName = dayName.replace('.', '')
+    
+    const amount = orders
+      .filter((o) => o.createdAt.startsWith(dateStr) && o.status === "Paid")
+      .reduce((sum, o) => sum + o.total, 0)
+      
+    return { 
+      day: dayName.charAt(0).toUpperCase() + dayName.slice(1), 
+      amount 
+    }
+  })
 
   return (
     <div className="flex flex-col gap-6">
